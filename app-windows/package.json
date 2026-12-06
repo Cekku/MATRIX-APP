@@ -1,0 +1,21 @@
+{
+  "name": "matrix-windows",
+  "productName": "Matrix",
+  "version": "0.0.0",
+  "private": true,
+  "description": "App Windows della Matrix (Electron): stessi file del sito, in una finestra",
+  "author": "Matrix",
+  "main": "main.js",
+  "scripts": {
+    "copia": "node copia-web.mjs",
+    "prova": "node copia-web.mjs && electron .",
+    "crea": "node crea.mjs"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.12"
+  },
+  "devDependencies": {
+    "electron": "45.4.1",
+    "electron-builder": "26.18.1"
+  }
+}

@@ -1,0 +1,4 @@
+# file generati e librerie: mai nel repository
+node_modules/
+www/
+dist/
