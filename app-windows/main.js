@@ -138,6 +138,7 @@ function controllaAggiornamenti() {
   autoUpdater.logger = { info: registro('info'), warn: registro('avviso'), error: registro('errore'), debug: () => { } };
   autoUpdater.autoDownload = true;          // la versione nuova si scarica da sola
   autoUpdater.autoInstallOnAppQuit = true;  // e si installa quando si chiude la Matrix
+  autoUpdater.disableWebInstaller = true;   // si usa solo l'installatore completo della Release
   autoUpdater.checkForUpdatesAndNotify({
     title: 'Matrix: versione nuova pronta',
     body: 'La versione {version} si installa da sola quando chiudi la Matrix.',
