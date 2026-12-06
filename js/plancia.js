@@ -59,6 +59,9 @@ const D = k => (window.MATRIX_DATI || {})[k] || null;      // {dati, aggiornato}
 const dati = k => (D(k) || {}).dati || null;
 
 /* ------------------------------------------------------------------ avvisi: tutto quello da guardare, in ordine */
+// riepilogo del mattino (nucleo/mattino.py, alle 6): {dati, aggiornato, ore = quante ore fa}
+function mattino() { const v = D('azienda/riepilogo/mattino'); if (!v || !v.dati || !v.dati.giorno) return null;
+  return { ...v, ore: v.aggiornato ? (Date.now() - Date.parse(v.aggiornato)) / 36e5 : 999 }; }
 const ultimoInvio = () => Object.values(window.MATRIX_DATI || {}).map(v => v.aggiornato).filter(Boolean).sort().pop() || null;
 function avvisi() {
   const out = [], st = dati('azienda/riepilogo/stalla'), mg = dati('azienda/riepilogo/magazzino'), lv = dati('campi/riepilogo/lavori'),
@@ -69,6 +72,14 @@ function avvisi() {
     if (g > 2) out.push({ lv: 'at', t: 'Latte da registrare', s: 'l’ultimo giorno inserito è il ' + gma(st.latte.ultimo_giorno) + ' (' + g + ' giorni fa)', vai: 'stalla' }); }
   if (car && Array.isArray(car.scadenze)) car.scadenze.forEach(s => { const g = s.data ? -giorniDa(s.data) : null;
     if (g != null && g <= 30) out.push({ lv: g < 0 ? 'bad' : 'at', t: s.titolo, s: (g < 0 ? 'scaduta il ' : 'scade il ') + gma(s.data) + (g >= 0 ? ' · tra ' + g + ' giorni' : ''), vai: 'auto' }); });
+  const ma = mattino();
+  if (ma && ma.ore <= 36 && Array.isArray(ma.dati.avvisi)) {
+    const latteGia = out.some(a => a.vai === 'stalla' && /^Latte/.test(a.t));
+    ma.dati.avvisi.filter(a => !(latteGia && a.area === 'latte')).forEach(a => out.push({ lv: lvOk(a.lv) || 'info', t: a.t, s: a.s, vai: /^[a-z]+$/.test(a.vai || '') ? a.vai : '' }));
+    if (au && au.elenco) au.elenco.filter(a => a.errore).forEach(a => out.push({ lv: 'at', t: 'Automazione: ' + a.nome, s: 'ultimo giro con errore: ' + a.errore, vai: 'automazioni' }));
+    if (me && me.giorni && me.giorni[1] && (me.giorni[1].pioggia || 0) >= 5) out.push({ lv: 'info', t: 'Domani pioggia', s: nf(me.giorni[1].pioggia, 1) + ' mm previsti', vai: 'oggi' });
+    const r = { bad: 0, at: 1, info: 2 }; return out.sort((a, b) => r[a.lv] - r[b.lv]);
+  }
   if (mg && mg.avvisi) mg.avvisi.filter(a => a.lv === 'bad').forEach(a => out.push({ lv: 'bad', t: a.t, s: a.s, vai: 'magazzino' }));
   if (st && st.capi && st.capi.da_fecondare) out.push({ lv: 'at', t: nf(st.capi.da_fecondare) + ' vacche da fecondare', s: 'oltre 50 giorni dal parto, senza fecondazione', vai: 'stalla' });
   if (lv && lv.in_ritardo) out.push({ lv: 'at', t: lv.in_ritardo + ' lavori in ritardo', s: 'pianificati e non ancora fatti', vai: 'campi' });
@@ -142,6 +153,19 @@ const nienteDati = cosa => window.MATRIX_DATI ? `<p class="pl-vuoto">Nessun dato
   : `<p class="pl-vuoto">Non riesco a leggere i dati: sei senza rete? Riprova con ${ic('giri').replace('<svg', '<svg style="width:14px;height:14px;vertical-align:-2px"')} in alto.</p>`;
 
 /* ------------------------------------------------------------------ OGGI */
+// Il mattino: riepilogo del giorno scritto dal PC alle 6. Se è più vecchio di un giorno, lo dice.
+function cartaMattino() {
+  const ma = mattino(); if (!window.MATRIX_DATI) return '';
+  if (!ma) return carta('Il mattino', `<div class="pl-elenco">${riga({ lv: 'at', t: 'Nessun riepilogo del mattino', s: 'lo scrive il PC alle 6 (compito mattino.py): ancora non è arrivato' }, false)}</div>`);
+  const m = ma.dati, c = m.conteggi || {}, g = giorniDa(m.giorno);
+  const vecchio = ma.ore > 24;
+  const quale = g === 0 ? 'di oggi' : g === 1 ? 'di ieri' : 'del ' + gma(m.giorno);
+  let h = `<p class="pl-frase">${esc(m.frase || '')}</p>`;
+  if (vecchio) h += `<div class="pl-elenco">${riga({ lv: 'at', t: 'Riepilogo vecchio: è ' + quale, s: 'il compito delle 6 non è partito (PC spento?). Riparte da solo alla prossima accensione.' }, false)}</div>`;
+  h += `<div class="pl-conta">${c.bad ? `<span class="bad">${nf(c.bad)} urgenti</span>` : ''}${c.warn ? `<span class="at">${nf(c.warn)} da guardare</span>` : ''}${c.info ? `<span class="info">${nf(c.info)} da sapere</span>` : ''}${!c.bad && !c.warn && !c.info ? '<span>tutto a posto</span>' : ''}</div>`;
+  return `<section class="pl-carta pl-mattino${vecchio ? ' vecchio' : ''}"><h2>Il mattino<span class="agg">${esc(quale + (m.ora ? ' · ore ' + m.ora : ''))}</span></h2>${h}</section>`;
+}
+
 function pagOggi() {
   const st = dati('azienda/riepilogo/stalla'), me = dati('costrutto/riepilogo/meteo'), no = dati('costrutto/riepilogo/notizie'),
     mg = dati('azienda/riepilogo/magazzino'), campi = window.CAMPI_VERI || [];
@@ -149,6 +173,7 @@ function pagOggi() {
   const ha = campi.reduce((a, c) => a + (+c.ettari || 0), 0);
   const gas = mg && mg.gasolio && mg.gasolio[0];
   let h = '';
+  h += cartaMattino();
   if (!window.MATRIX_DATI) h += carta('Senza rete', `<div class="pl-elenco">${riga({ lv: 'at', t: 'Non riesco a leggere i dati', s: 'controlla la connessione e tocca il pulsante per aggiornare in alto' }, false)}</div>`);
   h += carta('Meteo', me && me.ora ? `<div class="pl-meteo"><span class="ora">${nf(me.ora.temp, 0)}°</span>
       <span class="cielo">${CIELO(me.ora.codice)} ${esc(me.ora.cielo)}<span>umidità ${nf(me.ora.umidita)}% · vento ${nf(me.ora.vento)} km/h</span></span></div>

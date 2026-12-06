@@ -142,3 +142,11 @@ body.testo-grande .pl-nav button{font-size:12.5px}
 #pl-avviso{position:fixed;z-index:40;left:50%;bottom:calc(76px + env(safe-area-inset-bottom,0px));transform:translate(-50%,20px);opacity:0;
   pointer-events:none;padding:10px 16px;border-radius:12px;background:var(--tx);color:var(--fondo);font:500 14px var(--sans);transition:opacity .2s,transform .2s}
 #pl-avviso.su{opacity:1;transform:translate(-50%,0)}
+
+/* il mattino (0.7.0): riepilogo del PC delle 6, in cima a Oggi */
+.pl-mattino{border-color:var(--linea-forte)}
+.pl-mattino.vecchio{border-color:var(--warn)}
+.pl-frase{margin:0 0 10px;font-size:16px;line-height:1.45}
+.pl-conta{display:flex;flex-wrap:wrap;gap:6px}
+.pl-conta span{font-size:12px;padding:3px 9px;border-radius:999px;background:var(--pl-tenue);color:var(--mut)}
+.pl-conta .bad{color:var(--red)} .pl-conta .at{color:var(--warn)} .pl-conta .info{color:var(--blu)}
