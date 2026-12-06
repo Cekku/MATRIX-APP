@@ -1,7 +1,7 @@
 // Accesso: senza login non si vede nulla. Dopo il login si carica il Costrutto.
 import { SUPABASE_URL, SUPABASE_CHIAVE_PUBBLICA, INDIRIZZO_APP } from './config.js';
 import { VERSIONE } from './versione.js';
-import { nativa, attivaTastoIndietro, controllaAggiornamento } from './nativo.js';
+import { nativa, windows, attivaTastoIndietro, controllaAggiornamento } from './nativo.js';
 import { caricaDati, preparaModello, dimenticaDati } from './dati.js';
 import { avviaPlancia, disegna, mostra3d } from './plancia.js';
 
@@ -129,8 +129,8 @@ db.auth.getSession().then(({ data }) => {
 }).catch(() => { dimenticaDati(); mostraModulo(); });
 
 // app installabile: il service worker tiene una copia per aprirsi senza rete e prende da solo le versioni nuove
-// (non nell'APK: lì i file sono già nel telefono e gli aggiornamenti arrivano come APK nuovo)
-if ('serviceWorker' in navigator && location.protocol !== 'file:' && !nativa) {
+// (non nell'APK e nell'app Windows: lì i file sono già nel dispositivo e gli aggiornamenti arrivano come programma nuovo)
+if ('serviceWorker' in navigator && location.protocol !== 'file:' && !nativa && !windows) {
   const giàControllata = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
     // controlla se c'è una versione nuova ogni volta che si torna sull'app

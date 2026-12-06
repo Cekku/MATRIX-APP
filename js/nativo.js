@@ -2,6 +2,8 @@
 // Nel sito non fa niente: lavora solo dentro l'APK.
 const CAP = window.Capacitor;
 export const nativa = !!(CAP && CAP.isNativePlatform && CAP.isNativePlatform());
+// App Windows (Electron, cartella app-windows): si aggiorna da sola, il service worker non serve
+export const windows = !!window.matrixWindows;
 const P = nativa ? CAP.Plugins : {};
 const RILASCI = 'https://github.com/Cekku/MATRIX-APP/releases/latest';
 

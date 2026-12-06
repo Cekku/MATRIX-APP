@@ -51,7 +51,7 @@ const IN_BASSO = ['oggi', 'stalla', 'campi', 'magazzino'];
 let installa = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installa = e; });
 addEventListener('appinstalled', () => { installa = null; });
-const installata = () => matchMedia('(display-mode: standalone)').matches || !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+const installata = () => matchMedia('(display-mode: standalone)').matches || !!window.matrixWindows || !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 
 const stato = { famSel: '', argNot: '', scheda: 'oggi', filtroMag: '', catMag: '', ordMag: 'nome', cercaCampo: '', campoSel: null };
 let opz = {};
