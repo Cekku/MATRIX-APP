@@ -5,3 +5,7 @@
 *KEY*.txt
 dati-veri/
 .claude/settings.local.json
+
+# dati del PC: mai qui
+conti.json
+matrix-locale.json

@@ -35,7 +35,12 @@ Lingua: **italiano semplice**, niente gergo.
 - Electron in `app-windows/` (scelta del proprietario, 06/12/2026; Android resta Capacitor, la PWA resta). Copia dei file del sito
   in `www/` (`copia-web.mjs`, niente `sw.js`), serviti dall'indirizzo interno `matrix://app/` con la CSP scritta in `main.js`.
 - Sicurezza: `contextIsolation`, `sandbox`, niente `nodeIntegration`, niente menu, navigazione bloccata fuori dall'app,
-  link `https` nel browser normale. Il preload passa solo `window.matrixWindows` (nasconde "Installa la Matrix" e il service worker).
+  link `https` nel browser normale. Il preload passa `window.matrixWindows` (nasconde "Installa la Matrix" e il service worker)
+  e `window.matrixLocale.trading(aggiorna)`, l'unica funzione verso il PC.
+- **Sezione Trading solo nell'app Windows** (decisione del proprietario, 06/12/2026): i dati dei conti restano sul PC, mai su Supabase
+  né in questo repository. `main.js` legge un solo file locale, il cui percorso sta in `matrix-locale.json` nella cartella dei dati
+  dell'app (lo scrive il programma del PC, mai la pagina); con "aggiorna" lancia solo quel programma, fisso, senza argomenti.
+  La sezione compare solo se c'è `window.matrixLocale`: sul sito e nell'APK non esiste. Nessun dato vero negli esempi.
 - Installatore: doppio clic su `app-windows/crea-installatore.bat` → `app-windows\dist` (NSIS, senza firma digitale).
   La versione si legge da `js/versione.js`. Si aggiorna da sola (electron-updater) leggendo `latest.yml` dall'ultima Release.
 - **Ogni Release porta quattro file**: `Matrix.apk`, `Matrix-Setup-<v>.exe`, `Matrix-Setup-<v>.exe.blockmap`, `latest.yml`.

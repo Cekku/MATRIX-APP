@@ -17,8 +17,14 @@ file_in_commit = subprocess.run(
     ["git", "diff", "--cached", "--name-only", "--diff-filter=ACM"],
     capture_output=True, text=True, check=True).stdout.split()
 
+# File che non entrano mai, qualunque cosa contengano: i dati dei conti del trading restano sul PC (decisione del 06/12/2026)
+FILE_VIETATI = re.compile(r"(^|/)(mondi/trading/privato/|conti\.json$|riassunto\.json$|matrix-locale\.json$|journal_bot\.db)", re.I)
+
 problemi = []
 for nome in file_in_commit:
+    if FILE_VIETATI.search(nome):
+        problemi.append(f"  {nome}: dati del trading o del PC, restano solo sul PC")
+        continue
     contenuto = subprocess.run(["git", "show", f":{nome}"], capture_output=True).stdout
     testo = contenuto.decode("utf-8", errors="ignore")
     for cosa, regola in SOSPETTI.items():
