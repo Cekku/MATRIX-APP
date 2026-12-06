@@ -1,6 +1,7 @@
 // App Windows della Matrix (Electron): una finestra pulita con dentro gli stessi file del sito (cartella www/).
 // I file si servono dall'indirizzo interno matrix://app/ : così login, moduli e copie locali funzionano come nel browser.
-const { app, BrowserWindow, Menu, protocol, session, shell, screen } = require('electron');
+const { app, BrowserWindow, Menu, protocol, session, shell, screen, ipcMain } = require('electron');
+const { execFile } = require('node:child_process');
 const path = require('node:path');
 const fs = require('node:fs');
 const { autoUpdater } = require('electron-updater');
@@ -124,6 +125,55 @@ app.on('web-contents-created', (_e, contenuti) => {
   contenuti.on('will-attach-webview', e => e.preventDefault());
 });
 
+// ---------- Trading: dati dei conti, SOLO da questo PC ----------
+// I dati dei conti non passano mai da internet: li scrive sul PC un programma del progetto privato e qui si
+// legge solo quel file. Dove sta il file, e quale programma lo rifà, lo dice matrix-locale.json nella cartella dei
+// dati dell'app (lo scrive il programma stesso sul PC): la pagina non può scegliere percorsi, programmi o argomenti.
+// La pagina riceve una sola funzione (preload.js): leggere i dati, con o senza farli rifare prima.
+const MAX_FILE = 20 * 1024 * 1024;
+const fileLocale = () => path.join(app.getPath('userData'), 'matrix-locale.json');
+function configLocale() {
+  let c;
+  try { c = JSON.parse(fs.readFileSync(fileLocale(), 'utf8')); } catch (_) { return null; }
+  const ok = (p, nome) => typeof p === 'string' && path.isAbsolute(p) && nome.test(path.basename(p));
+  if (!c || !ok(c.conti, /^conti\.json$/i)) return null;
+  return {
+    conti: path.normalize(c.conti),
+    // si lancia solo Python con il programma del trading, e solo se tutti e due esistono
+    python: ok(c.python, /^pythonw?\.exe$/i) && ok(c.programma, /^trading_matrix\.py$/i)
+      && fs.existsSync(c.python) && fs.existsSync(c.programma) ? path.normalize(c.python) : null,
+    programma: ok(c.programma, /^trading_matrix\.py$/i) ? path.normalize(c.programma) : null,
+  };
+}
+let rifacendo = null, ultimoGiro = 0;
+function rifaiTrading(c) {
+  if (rifacendo) return rifacendo;                                   // un giro alla volta
+  if (Date.now() - ultimoGiro < 30e3) return Promise.resolve(true);  // e non più di uno ogni 30 secondi
+  ultimoGiro = Date.now();
+  rifacendo = new Promise(fatto => {
+    // programma fisso, argomenti fissi (nessuno), niente shell, nessuna finestra, al massimo 2 minuti
+    execFile(c.python, [c.programma], { cwd: path.dirname(path.dirname(c.programma)), windowsHide: true, timeout: 120e3, shell: false },
+      err => fatto(!err));
+  }).finally(() => { rifacendo = null; });
+  return rifacendo;
+}
+async function trading(evento, aggiorna) {
+  const da = evento.senderFrame && evento.senderFrame.url;
+  if (!da || !nellApp(da)) return { ok: false, errore: 'richiesta non valida' };
+  const c = configLocale();
+  if (!c) return { ok: false, errore: 'Su questo PC il trading non è collegato: lancia una volta nucleo/trading_matrix.py.' };
+  let rifatto = null;
+  if (aggiorna === true) rifatto = c.python ? await rifaiTrading(c) : false;
+  try {
+    const st = await fs.promises.stat(c.conti);
+    if (!st.isFile() || st.size > MAX_FILE) return { ok: false, errore: 'File del trading non valido.' };
+    const dati = JSON.parse(await fs.promises.readFile(c.conti, 'utf8'));
+    return { ok: true, dati, file_del: st.mtime.toISOString(), rifatto, puo_rifare: !!c.python };
+  } catch (_) {
+    return { ok: false, errore: 'Non trovo il file del trading: si crea con nucleo/trading_matrix.py (o alle 6 con il mattino).', rifatto };
+  }
+}
+
 // ---------- aggiornamenti dalle Release di GitHub ----------
 function registro(livello) {
   return (...cose) => {
@@ -151,6 +201,7 @@ app.whenReady().then(() => {
   // nessun permesso speciale (fotocamera, microfono, posizione, notifiche della pagina...)
   session.defaultSession.setPermissionRequestHandler((_wc, _perm, risposta) => risposta(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
+  ipcMain.handle('matrix-trading', trading);
   apriFinestra();
   controllaAggiornamenti();
 });

@@ -34,6 +34,7 @@ const I = {
   testo: '<path d="M4 7V5h10v2M9 5v14M7 19h4"/><path d="M14 12v-1h6v1M17 11v8M15.5 19h3"/>',
   scarica: '<path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/>',
   sole: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/>',
+  trading: '<path d="M7 3v18M17 3v18"/><rect x="4.5" y="7" width="5" height="8" rx="1"/><rect x="14.5" y="5" width="5" height="10" rx="1"/>',
   cerca: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
 };
 const ic = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n] || ''}</svg>`;
@@ -53,7 +54,7 @@ addEventListener('beforeinstallprompt', e => { e.preventDefault(); installa = e;
 addEventListener('appinstalled', () => { installa = null; });
 const installata = () => matchMedia('(display-mode: standalone)').matches || !!window.matrixWindows || !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 
-const stato = { famSel: '', argNot: '', scheda: 'oggi', filtroMag: '', catMag: '', ordMag: 'nome', cercaCampo: '', campoSel: null };
+const stato = { famSel: '', argNot: '', scheda: 'oggi', filtroMag: '', catMag: '', ordMag: 'nome', cercaCampo: '', campoSel: null, trConto: '', trOre: false, trPer: 'giorno', trTutte: false };
 let opz = {};
 const D = k => (window.MATRIX_DATI || {})[k] || null;      // {dati, aggiornato}
 const dati = k => (D(k) || {}).dati || null;
@@ -105,8 +106,8 @@ function lineaSvg(punti, { alto = 190, largo = 640, etichette = [], unita = '', 
   return `<svg class="pl-grafico pl-tocca" data-g="${id}" viewBox="0 0 ${largo} ${alto}" role="img" aria-label="grafico: scorri per leggere i valori">
     <path d="${area}" fill="var(--pl-area)"/><path d="${d}" fill="none" stroke="var(--ok)" stroke-width="2.2" stroke-linejoin="round"/>
     <circle cx="${ult.x}" cy="${ult.y}" r="4" fill="var(--ok)"/>
-    <text x="${largo - m}" y="${m + 16}" text-anchor="end" class="g-max">max ${nf(max, dec)}${unita}</text>
-    <text x="${s}" y="${m + 16}" class="g-min">min ${nf(min, dec)}${unita}</text>
+    <text x="${largo - m}" y="${m + 16}" text-anchor="end" class="g-max">max ${nf(max, dec)}${esc(unita)}</text>
+    <text x="${s}" y="${m + 16}" class="g-min">min ${nf(min, dec)}${esc(unita)}</text>
     ${etichette.map(([i, t]) => `<text x="${Math.min(largo - 30, Math.max(30, s + i * sx))}" y="${alto - 4}" text-anchor="middle">${esc(t)}</text>`).join('')}
     <g class="g-cur" style="display:none"><line y1="${m + 22}" y2="${alto - 26}" stroke="var(--mut)" stroke-dasharray="4 4"/><circle r="6" fill="var(--ok)" stroke="var(--pl-carta)" stroke-width="2"/>
       <rect rx="8" height="30" fill="var(--pl-foglio)" stroke="var(--linea-forte)"/><text class="g-val" style="fill:var(--tx)"></text></g></svg>`;
@@ -174,6 +175,7 @@ function pagOggi() {
   const gas = mg && mg.gasolio && mg.gasolio[0];
   let h = '';
   h += cartaMattino();
+  h += rigaTradingOggi();
   if (!window.MATRIX_DATI) h += carta('Senza rete', `<div class="pl-elenco">${riga({ lv: 'at', t: 'Non riesco a leggere i dati', s: 'controlla la connessione e tocca il pulsante per aggiornare in alto' }, false)}</div>`);
   h += carta('Meteo', me && me.ora ? `<div class="pl-meteo"><span class="ora">${nf(me.ora.temp, 0)}°</span>
       <span class="cielo">${CIELO(me.ora.codice)} ${esc(me.ora.cielo)}<span>umidità ${nf(me.ora.umidita)}% · vento ${nf(me.ora.vento)} km/h</span></span></div>
@@ -354,9 +356,101 @@ function pagAutomazioni() {
     + '<p class="pl-nota">Quello che il gestionale fa da solo (latte dal caseificio, report AIA, gasolio, fitofarmaci). Qui si guarda soltanto.</p>';
 }
 
+/* ------------------------------------------------------------------ TRADING (solo app Windows, dati dal PC) */
+// Esiste solo se il preload dell'app Windows passa window.matrixLocale.trading: sul sito e nell'APK non c'è.
+// I dati arrivano da un file di questo PC (mai da Supabase). Qui si guarda soltanto: nessun pulsante agisce sul bot.
+const haTrading = () => !!(window.matrixLocale && typeof window.matrixLocale.trading === 'function');
+const TR = { r: null, carico: false };
+async function caricaTrading(aggiorna = false) {
+  if (!haTrading() || TR.carico) return false;
+  TR.carico = true; if (stato.scheda === 'trading') disegna();
+  try { TR.r = await window.matrixLocale.trading(aggiorna === true); }
+  catch (_) { TR.r = { ok: false, errore: 'Non riesco a leggere il file del trading.' }; }
+  finally { TR.carico = false; }
+  return !!(TR.r && TR.r.ok);
+}
+const segno = (n, d = 2) => n == null || isNaN(n) ? '—' : (n > 0 ? '+' : n < 0 ? '−' : '') + nf(Math.abs(n), d);
+const tono = n => n == null || Math.abs(n) < 0.005 ? 'fermo' : n > 0 ? 'su' : 'giu';
+// <em> e non <span>: nelle righe e nei riquadri gli <span> vanno a capo
+const soldi = (n, v, conSegno = true) => `<em class="pl-soldi ${conSegno ? tono(n) : ''}">${conSegno ? segno(n) : nf(n, 2)}</em>&nbsp;<em class="pl-val">${esc(v || '')}</em>`;
+const NOMI_ESITI = { eseguito: 'eseguiti', scartato: 'scartati', sospeso: 'sospesi', in_attesa: 'in attesa', errore: 'con errore' };
+const PERIODI = { giorno: ['Oggi', 'Giorni'], settimana: ['Questa settimana', 'Settimane'], mese: ['Questo mese', 'Mesi'] };
+const nomePeriodo = (tipo, dal, i) => tipo === 'giorno' ? (i === 0 ? 'oggi' : i === 1 ? 'ieri' : GIORNI[new Date(dal + 'T12:00').getDay()] + ' ' + gm(dal))
+  : tipo === 'settimana' ? (i === 0 ? 'questa settimana' : 'dal ' + gm(dal)) : MESI[+dal.slice(5, 7) - 1] + ' ' + dal.slice(0, 4);
+const totali = (t, campo = 'variazione') => Object.entries(t || {}).sort((a, b) => a[0].localeCompare(b[0])).map(([v, x]) => soldi(x[campo], v)).join(' · ') || '—';
+
+function rigaTradingOggi() {
+  if (!haTrading() || !TR.r || !TR.r.ok || !TR.r.dati || !TR.r.dati.frase) return '';
+  const b = TR.r.dati.bot || {}, lv = b.acceso === false ? 'bad' : b.in_pausa || /LM Studio|errore/i.test(TR.r.dati.frase) ? 'at' : '';
+  return carta('Trading · solo su questo PC', `<div class="pl-elenco">${riga({ lv, t: TR.r.dati.frase, s: 'letto dal PC ' + quando(TR.r.dati.generato), vai: 'trading' })}</div>`);
+}
+
+function pagTrading() {
+  const testa = `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button type="button" class="pl-btn" data-azione="trading-aggiorna" ${TR.carico ? 'disabled' : ''}>${ic('giri')}<span>${TR.carico ? 'Sto aggiornando…' : 'Aggiorna dal PC'}</span></button>
+    <span class="pl-nota" style="margin:0">${TR.r && TR.r.ok ? 'Dati del ' + esc(quando(TR.r.dati.generato)) + '.' : ''} Restano su questo PC: non vanno su internet.</span></div>`;
+  if (!TR.r) return carta('Trading', `<p class="pl-vuoto">${TR.carico ? 'Leggo i dati dal PC…' : 'Dati non ancora letti.'}</p>${testa}`);
+  if (!TR.r.ok) return carta('Trading', `<div class="pl-elenco">${riga({ lv: 'at', t: 'Dati del trading non disponibili', s: TR.r.errore || '' }, false)}</div>${testa}`);
+  const d = TR.r.dati || {}, b = d.bot || {}, k = d.conti || {}, op = k.operazioni || {}, R = k.risultati || {};
+  let h = '';
+  // 1. stato del bot e avvisi
+  const err = b.errori || {}, ev = Array.isArray(err.ultimi_eventi) ? err.ultimi_eventi : [], lg = err.ultime_righe_log || [];
+  const statoBot = b.in_pausa === true ? { lv: 'at', t: 'In pausa', s: 'messo in pausa ' + quando(String(b.pausa_cambiata || '').replace(' ', 'T')) }
+    : b.acceso === true ? { lv: '', t: 'Acceso', s: 'ultimo segno di vita ' + quando(b.ultimo_segno_di_vita) }
+    : b.acceso === false ? { lv: 'bad', t: 'Fermo', s: 'ultimo segno di vita ' + quando(b.ultimo_segno_di_vita) } : { lv: 'info', t: 'Stato sconosciuto', s: '' };
+  h += carta('Bot dei segnali', `<p class="pl-frase">${esc(d.frase || '')}</p><div class="pl-elenco">${riga(statoBot, false)}
+    ${lg.filter((r, i) => lg.findIndex(x => x.testo === r.testo) === i).map(r => riga({ lv: 'at', t: r.testo, s: 'dal log · ' + r.quando }, false)).join('')}
+    ${ev.slice(0, 3).map(e => riga({ lv: e.tipo === 'ERRORE' || e.tipo === 'PANIC' ? 'bad' : 'at', t: e.titolo, s: 'avviso del bot · ' + (e.quando || '') }, false)).join('')}</div>
+    ${err.righe_log_7_giorni ? `<p class="pl-nota">${nf(err.righe_log_7_giorni)} righe di errore nel log negli ultimi 7 giorni.</p>` : ''}${testa}`);
+  if (k.errore) return h + carta('Conti', `<div class="pl-elenco">${riga({ lv: 'at', t: 'Conti non letti', s: k.errore }, false)}</div>`);
+  // 2. risultato di oggi, della settimana e del mese (somma per valuta)
+  const att = (R.giorno || [])[0], set = (R.settimana || [])[0], mes = (R.mese || [])[0];
+  h += `<div class="pl-kpi">${[[att, 'oggi'], [set, 'questa settimana'], [mes, 'questo mese']].map(([p, t]) => `<div class="pl-k"><b style="font-size:17px;white-space:normal">${p ? totali(p.totale) : '—'}</b><span>${t}</span></div>`).join('')}</div>`;
+  // 3. conti
+  const conti = k.conti || [];
+  h += `<div class="pl-griglia">` + carta('Conti · ' + conti.filter(c => c.attivo).length + ' aggiornati', `<div class="pl-elenco">${conti.slice().sort((a, b) => b.attivo - a.attivo).map(c => riga({
+      lv: c.attivo ? '' : 'info', t: c.nome, s: c.piattaforma + ' · ' + (c.attivo ? 'aggiornato ' + quando(c.aggiornato) : 'non aggiornato dal ' + quando(c.aggiornato)) + (c.saldo != null ? ' · saldo ' + nf(c.saldo, 2) : ''),
+      v: soldi(c.equity, c.valuta, false) }, false)).join('')}</div>
+    <p class="pl-nota">Il numero è l’equity (saldo più posizioni aperte), come l’ha registrata il bot.</p>`);
+  // 4. andamento
+  const nomi = Object.keys(k.andamento || {}).filter(n => ((k.andamento[n].giorni || []).length > 1));
+  if (!nomi.includes(stato.trConto)) stato.trConto = (conti.find(c => c.attivo && nomi.includes(c.nome)) || {}).nome || nomi[0];
+  const an = (k.andamento || {})[stato.trConto], vc = (conti.find(c => c.nome === stato.trConto) || {}).valuta || '';
+  const pt = an ? (stato.trOre ? an.ore_7_giorni : an.giorni) || [] : [];
+  const fmt = stato.trOre ? x => gm(x.slice(0, 10)) + ' ' + x.slice(11, 16) : x => gm(x);
+  h += carta('Andamento dell’equity', `<div class="pl-chip-riga">${nomi.map(n => `<button type="button" class="pl-chip ${stato.trConto === n ? 'on' : ''}" data-trconto="${esc(n)}">${esc(n)}</button>`).join('')}</div>
+    <div class="pl-chip-riga"><button type="button" class="pl-chip ${!stato.trOre ? 'on' : ''}" data-trore="0">un punto al giorno</button><button type="button" class="pl-chip ${stato.trOre ? 'on' : ''}" data-trore="1">ultimi 7 giorni, ogni ora</button></div>
+    ${nomi.length ? lineaSvg(pt, { dec: 2, unita: ' ' + vc, data: fmt, etichette: pt.map((p, i) => [i, fmt(p[0]).slice(0, 5)]).filter((_, i, l) => i % Math.ceil(l.length / 6) === 0) }) : '<p class="pl-vuoto">Nessun andamento registrato.</p>'}
+    <p class="pl-nota">Scorri sul grafico per leggere i valori. Versamenti e prelievi fanno salire o scendere la linea.</p>`) + `</div>`;
+  // 5. risultati per giorno, settimana, mese
+  const tipo = PERIODI[stato.trPer] ? stato.trPer : 'giorno', elenco = (R[tipo] || []).filter(p => Object.keys(p.conti || {}).length);
+  h += carta('Risultati', `<div class="pl-chip-riga">${Object.entries(PERIODI).map(([t, n]) => `<button type="button" class="pl-chip ${tipo === t ? 'on' : ''}" data-trper="${t}">${n[1]}</button>`).join('')}</div>
+    <div class="pl-elenco">${elenco.map((p, i) => `<details class="pl-tr-per"><summary class="pl-riga"><span class="t"><b>${esc(nomePeriodo(tipo, p.dal, (R[tipo] || []).indexOf(p)))}</b><span>chiuso: ${totali(p.totale, 'chiuso')}</span></span><span class="v">${totali(p.totale)}</span></summary>
+      ${Object.entries(p.conti).map(([n, x]) => riga({ t: n, s: 'chiuso ' + (x.chiuso == null ? '—' : segno(x.chiuso)) + (x.parziale ? ' · periodo non completo' : ''), v: soldi(x.variazione, (conti.find(c => c.nome === n) || {}).valuta) }, false)).join('')}</details>`).join('') || '<p class="pl-vuoto">Nessun risultato.</p>'}</div>
+    <p class="pl-nota">A destra la variazione dell’equity tolti versamenti e prelievi (conta anche le posizioni aperte). “Chiuso” sono le operazioni chiuse, funding e costi secondo la piattaforma. Tocca una riga per vedere i conti.</p>`);
+  // 6. operazioni aperte e ultime chiuse
+  const ap = op.aperte || [], ch = op.ultime_chiuse || [];
+  h += `<div class="pl-griglia">` + carta('Operazioni aperte dal bot · ' + ap.length, (ap.length ? `<div class="pl-elenco">${ap.map(o => riga({ lv: o.conto_aggiornato ? 'info' : 'at',
+      t: o.simbolo + ' · ' + (o.lato === 'long' || o.lato === 'buy' ? 'long' : 'short') + ' · ' + o.conto,
+      s: 'aperta ' + quando(o.aperta) + (o.prezzo_ingresso != null ? ' a ' + nf(o.prezzo_ingresso, o.prezzo_ingresso < 10 ? 4 : 2) : '') + (o.stop_loss ? ' · stop ' + nf(o.stop_loss, 2) : '') + (o.conto_aggiornato ? '' : ' · conto non aggiornato: forse già chiusa'),
+      v: nf(o.quantita, 4) }, false)).join('')}</div>` : '<p class="pl-vuoto">Nessuna operazione aperta dal bot.</p>') + '<p class="pl-nota">Solo quelle aperte dal bot: le posizioni manuali qui non compaiono. A destra la quantità.</p>')
+    + carta('Ultime chiuse', `<div class="pl-elenco">${ch.slice(0, stato.trTutte ? 60 : 15).map(o => riga({ lv: o.risultato > 0 ? '' : o.risultato < 0 ? 'bad' : 'info',
+      t: o.simbolo + ' · ' + o.conto, s: quando(o.quando) + (o.lato ? ' · ' + o.lato : '') + (o.durata_ore != null ? ' · ' + (o.durata_ore < 1 ? nf(o.durata_ore * 60) + ' min' : nf(o.durata_ore, 1) + ' ore') : ''),
+      v: soldi(o.risultato, o.valuta) }, false)).join('') || '<p class="pl-vuoto">Nessuna.</p>'}</div>
+      ${ch.length > 15 ? `<button type="button" class="pl-btn" data-trtutte style="margin-top:8px">${stato.trTutte ? 'Mostra meno' : 'Mostra tutte (' + ch.length + ')'}</button>` : ''}
+      ${Object.keys(op.ultimi_30_giorni || {}).length ? `<h2 style="margin-top:12px">Ultimi 30 giorni</h2><div class="pl-elenco">${Object.entries(op.ultimi_30_giorni).map(([n, s]) => riga({ t: n, s: nf(s.chiuse) + ' chiuse · ' + nf(s.vincenti) + ' in guadagno · ' + nf(s.perdenti) + ' in perdita', v: soldi(s.risultato, (conti.find(c => c.nome === n) || {}).valuta) }, false)).join('')}</div>` : ''}`) + `</div>`;
+  // 7. esiti e scarti dei messaggi del canale
+  const blocco = (t, x) => x ? riga({ t, s: (Object.entries(x.per_esito || {}).map(([e, n]) => nf(n) + ' ' + (NOMI_ESITI[e] || e)).join(' · ') || 'nessun messaggio')
+    + ' · ' + nf(x.aperture) + ' aperture, ' + nf(x.chiusure) + ' chiusure', v: nf(x.messaggi_letti) + '<small>messaggi</small>' }, false) : '';
+  const sc = Object.entries(b.perche_scartati_7_giorni || {});
+  h += carta('Messaggi del canale', `<div class="pl-elenco">${blocco('Oggi finora', b.oggi_finora)}${blocco('Ieri', b.ieri)}${blocco('Ultimi 7 giorni', b.ultimi_7_giorni)}</div>
+    ${sc.length ? `<h2 style="margin-top:12px">Perché li ha scartati (7 giorni)</h2><div class="pl-barre">${sc.map(([m, n]) => `<div class="pl-barra"><span>${esc(m)}</span><i style="--acc-c:var(--mut);width:${Math.max(3, n / Math.max(...sc.map(x => x[1])) * 100)}%"></i><span class="v">${nf(n)}</span></div>`).join('')}</div>` : ''}
+    <p class="pl-nota">Qui si guarda soltanto: per mettere in pausa o cambiare il bot si usa la sua app.</p>`);
+  return h;
+}
+
 /* ------------------------------------------------------------------ disegno e comandi */
-const PAGINE = { oggi: pagOggi, stalla: pagStalla, campi: pagCampi, magazzino: pagMagazzino, mercati: pagMercati, auto: pagAuto, notizie: pagNotizie, automazioni: pagAutomazioni };
-const TITOLI = { stalla: 'Stalla', campi: 'Campi', magazzino: 'Magazzino', mercati: 'Mercati', auto: 'Auto', notizie: 'Notizie', automazioni: 'Automazioni' };
+const PAGINE = { oggi: pagOggi, stalla: pagStalla, campi: pagCampi, magazzino: pagMagazzino, mercati: pagMercati, auto: pagAuto, notizie: pagNotizie, automazioni: pagAutomazioni, trading: pagTrading };
+const TITOLI = { stalla: 'Stalla', campi: 'Campi', magazzino: 'Magazzino', mercati: 'Mercati', auto: 'Auto', notizie: 'Notizie', automazioni: 'Automazioni', trading: 'Trading' };
 
 function saluto() { const h = new Date().getHours(); return h < 6 ? 'Buonanotte' : h < 13 ? 'Buongiorno' : h < 18 ? 'Buon pomeriggio' : 'Buonasera'; }
 function disegnaTesta() {
@@ -365,8 +459,8 @@ function disegnaTesta() {
 }
 function disegnaNav() {
   const n = avvisi().filter(a => a.lv !== 'info').length;
-  const larga = matchMedia('(min-width:900px)').matches, voci = larga ? [...SCHEDE.map(s => s[0]), 'automazioni'] : [...IN_BASSO, 'piu'];
-  const nome = k => k === 'piu' ? 'Altro' : k === 'automazioni' ? 'Automazioni' : SCHEDE.find(s => s[0] === k)[1];
+  const larga = matchMedia('(min-width:900px)').matches, voci = larga ? [...SCHEDE.map(s => s[0]), ...(haTrading() ? ['trading'] : []), 'automazioni'] : [...IN_BASSO, 'piu'];
+  const nome = k => k === 'piu' ? 'Altro' : TITOLI[k] && !SCHEDE.some(s => s[0] === k) ? TITOLI[k] : SCHEDE.find(s => s[0] === k)[1];
   const icona = k => k === 'automazioni' ? 'ingranaggio' : k;
   $('#pl-nav').innerHTML = voci.map(k => `<button type="button" data-vai="${k}" class="${stato.scheda === k || (k === 'piu' && !IN_BASSO.includes(stato.scheda)) ? 'on' : ''}"
     ${stato.scheda === k ? 'aria-current="page"' : ''}>${ic(icona(k))}<span>${nome(k)}</span>${k === 'oggi' && n ? `<span class="bollo">${n}</span>` : ''}</button>`).join('')
@@ -401,7 +495,7 @@ function apriMenu() {
   const voce = (k, t, s, icona) => `<button type="button" class="pl-riga" data-vai="${k}">${ic(icona || k)}<span class="t"><b>${t}</b><span>${s}</span></span>${ic('freccia')}</button>`;
   apriFoglio(`<button type="button" class="pl-btn pl-chiudi" data-chiudi aria-label="Chiudi">${ic('x')}</button><h3>Altro</h3><p class="pl-sotto">Le altre parti della Matrix</p>
     <div class="pl-elenco">${voce('mercati', 'Mercati', 'prezzi di latte, mais, soia, concimi, gasolio')}${voce('auto', 'Auto', 'scadenze e lavori del libretto')}
-    ${voce('notizie', 'Notizie', 'la rassegna del giorno')}${voce('automazioni', 'Automazioni', 'cosa fa da solo il gestionale', 'ingranaggio')}
+    ${voce('notizie', 'Notizie', 'la rassegna del giorno')}${haTrading() ? voce('trading', 'Trading', 'bot, conti e operazioni: solo su questo PC') : ''}${voce('automazioni', 'Automazioni', 'cosa fa da solo il gestionale', 'ingranaggio')}
     <button type="button" class="pl-riga" data-azione="3d">${ic('cubo')}<span class="t"><b>Costrutto 3D</b><span>la stalla e i campi in 3D</span></span>${ic('freccia')}</button>
     ${installa && !installata() ? `<button type="button" class="pl-riga" data-azione="installa">${ic('scarica')}<span class="t"><b>Installa la Matrix</b><span>come un programma: si apre con un’icona, a tutto schermo</span></span></button>` : ''}
     <button type="button" class="pl-riga" data-azione="testo">${ic('testo')}<span class="t"><b>Testo: ${grande() ? 'grande' : 'normale'}</b><span>tocca per cambiare la grandezza delle scritte</span></span></button>
@@ -505,13 +599,18 @@ export function avviaPlancia(o) {
       if (a.dataset.azione === 'installa' && installa) { installa.prompt(); try { const r = await installa.userChoice; if (r.outcome === 'accepted') avviso('Matrix installata'); } catch (_) { } installa = null; }
       if (a.dataset.azione === 'testo') { try { localStorage.setItem('matrix-testo', grande() ? 'normale' : 'grande'); } catch (_) { } applicaTesto(); apriMenu(); }
       if (a.dataset.azione === 'tema') { const t = TEMI[(TEMI.indexOf(tema()) + 1) % TEMI.length]; try { localStorage.setItem('matrix-tema', t); } catch (_) { } applicaTema(); apriMenu(); }
-      if (a.dataset.azione === 'aggiorna') { a.disabled = true; try { const ok = await opz.aggiorna(); MAPPA = null; disegna(); avviso(ok ? 'Dati aggiornati' : 'Non riesco a leggere i dati: controlla la rete'); } finally { a.disabled = false; } }
+      if (a.dataset.azione === 'trading-aggiorna') { const ok = await caricaTrading(true); disegna(); avviso(ok ? (TR.r.rifatto === false ? 'Non sono riuscito a rifarli: mostro gli ultimi salvati' : 'Dati del trading aggiornati') : 'Dati del trading non disponibili'); }
+      if (a.dataset.azione === 'aggiorna') { a.disabled = true; try { const ok = await opz.aggiorna(); await caricaTrading(false); MAPPA = null; disegna(); avviso(ok ? 'Dati aggiornati' : 'Non riesco a leggere i dati: controlla la rete'); } finally { a.disabled = false; } }
       return; }
     if (v) return vai(v.dataset.vai);
     if (c) { stato.catMag = c.dataset.cat; return disegna(); }
     const fm = e.target.closest('[data-fam]'); if (fm) { stato.famSel = stato.famSel === fm.dataset.fam ? '' : fm.dataset.fam; return disegna(); }
     const ag = e.target.closest('[data-arg]'); if (ag) { stato.argNot = ag.dataset.arg; return disegna(); }
     const od = e.target.closest('[data-ord]'); if (od) { stato.ordMag = od.dataset.ord; return disegna(); }
+    const tc = e.target.closest('[data-trconto]'); if (tc) { stato.trConto = tc.dataset.trconto; return disegna(); }
+    const to = e.target.closest('[data-trore]'); if (to) { stato.trOre = to.dataset.trore === '1'; return disegna(); }
+    const tp = e.target.closest('[data-trper]'); if (tp) { stato.trPer = tp.dataset.trper; return disegna(); }
+    if (e.target.closest('[data-trtutte]')) { stato.trTutte = !stato.trTutte; return disegna(); }
     if (cm) { chiudiFoglio(); return vai('campi'), apriCampo(cm.dataset.campo); }
     const sc = e.target.closest('[data-scheda-campo]'); if (sc) return schedaCampo(sc.dataset.schedaCampo);
     const c3 = e.target.closest('[data-campo3d]'); if (c3) return campoNel3d(c3.dataset.campo3d);
@@ -537,8 +636,9 @@ export function avviaPlancia(o) {
     if (stato.scheda !== 'oggi') { e.preventDefault(); vai('oggi'); }
   });
   document.addEventListener('keydown', ({ key }) => { if (key === 'Escape' && !document.body.classList.contains('vista-3d')) chiudiFoglio(); });
-  const h = location.hash.slice(1); if (PAGINE[h]) stato.scheda = h;
+  const h = location.hash.slice(1); if (PAGINE[h] && (h !== 'trading' || haTrading())) stato.scheda = h;
   disegna();
+  if (haTrading()) caricaTrading(false).then(() => disegna());
 }
 function avviso(testo) {
   let t = $('#pl-avviso'); if (!t) { t = document.createElement('div'); t.id = 'pl-avviso'; t.setAttribute('role', 'status'); $('#plancia').appendChild(t); }

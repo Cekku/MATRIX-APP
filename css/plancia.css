@@ -150,3 +150,11 @@ body.testo-grande .pl-nav button{font-size:12.5px}
 .pl-conta{display:flex;flex-wrap:wrap;gap:6px}
 .pl-conta span{font-size:12px;padding:3px 9px;border-radius:999px;background:var(--pl-tenue);color:var(--mut)}
 .pl-conta .bad{color:var(--red)} .pl-conta .at{color:var(--warn)} .pl-conta .info{color:var(--blu)}
+
+/* Trading (solo app Windows): periodi che si aprono */
+.pl-tr-per>summary{list-style:none;cursor:pointer}
+.pl-tr-per>summary::-webkit-details-marker{display:none}
+.pl-tr-per[open]>summary{border-bottom:1px dashed var(--linea)}
+.pl-tr-per>.pl-riga{padding-left:18px}
+.pl-soldi,.pl-val{font-style:normal}
+.pl-val{font:400 11px var(--sans);color:var(--fioco)}
